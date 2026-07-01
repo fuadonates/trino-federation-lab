@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Gatekeeper: bloquea menciones prohibidas en el MENSAJE de commit
+# (p.ej. trailers Co-Authored-By de asistentes de IA).
+set -euo pipefail
+
+pattern='claude|anthropic'
+
+if grep -inE "${pattern}" "$1"; then
+  echo "" >&2
+  echo "  Gatekeeper: el mensaje de commit contiene una mención prohibida." >&2
+  echo "  Quita esas líneas del mensaje y reintenta." >&2
+  exit 1
+fi
+exit 0

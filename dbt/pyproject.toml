@@ -1,0 +1,8 @@
+[project]
+name = "trino-federation-lab-dbt"
+version = "0.1.0"
+description = "Transformaciones dbt-trino: federan las 4 fuentes hacia Iceberg"
+requires-python = ">=3.12"
+dependencies = [
+    "dbt-trino>=1.8.0",
+]

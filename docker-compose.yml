@@ -1,0 +1,226 @@
+# Trino Federation Lab — un solo SQL federando 4 RDBMS + data lake + data warehouse.
+#
+#   Motor      : Trino          -> http://localhost:8080  (UI web + JDBC)
+#   Fuentes    : PostgreSQL, MySQL, SQL Server, MongoDB
+#   Data lake  : SeaweedFS (S3) + Iceberg REST catalog
+#   Warehouse  : DuckDB (embebido en Trino vía connector; Trino escribe en él)
+#   BI         : Superset       -> http://localhost:8088
+#
+# Arranque:  cp .env.example .env  &&  docker compose up -d
+name: trino-federation-lab
+
+services:
+  # ----------------------------------------------------------------------------
+  # MOTOR DE CONSULTAS
+  # ----------------------------------------------------------------------------
+  trino:
+    image: trinodb/trino:latest
+    container_name: trino
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./trino/etc:/etc/trino:ro
+      - duckdbdata:/data/duckdb          # archivo .duckdb del data warehouse
+    depends_on:
+      duckdb-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_started
+      mysql:
+        condition: service_started
+      sqlserver:
+        condition: service_started
+      mongo:
+        condition: service_started
+      iceberg-rest:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "trino", "--execute", "SELECT 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 40s
+
+  # El volumen DuckDB lo crea Docker como root, pero Trino corre como uid 1000.
+  # Este init ajusta el dueño antes de que Trino arranque (idempotente).
+  duckdb-init:
+    image: busybox:latest
+    container_name: duckdb-init
+    volumes:
+      - duckdbdata:/data/duckdb
+    command: sh -c "chown -R 1000:1000 /data/duckdb && chmod -R 775 /data/duckdb"
+    restart: "no"
+
+  # ----------------------------------------------------------------------------
+  # FUENTE 1 — PostgreSQL (clientes)
+  # ----------------------------------------------------------------------------
+  postgres:
+    image: postgres:16
+    container_name: postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./seeds/postgres:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ----------------------------------------------------------------------------
+  # FUENTE 2 — MySQL (pedidos + detalle)
+  # ----------------------------------------------------------------------------
+  mysql:
+    image: mysql:8
+    container_name: mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+    ports:
+      # host 3307 para no chocar con otro MySQL local (p.ej. almanaq-mysql en 3306).
+      # Dentro de la red Docker sigue siendo mysql:3306 (Trino no se entera).
+      - "3307:3306"
+    volumes:
+      - ./seeds/mysql:/docker-entrypoint-initdb.d:ro
+      - mysqldata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ----------------------------------------------------------------------------
+  # FUENTE 3 — SQL Server (catálogo de productos + inventario)
+  # ----------------------------------------------------------------------------
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      MSSQL_PID: Developer
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssqldata:/var/opt/mssql
+
+  # Inicializa el esquema en SQL Server (la imagen no soporta initdb.d)
+  sqlserver-init:
+    image: mcr.microsoft.com/mssql-tools:latest
+    container_name: sqlserver-init
+    depends_on:
+      - sqlserver
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    volumes:
+      - ./seeds/sqlserver:/init:ro
+    entrypoint: >
+      bash -c '
+        for i in $(seq 1 60); do
+          /opt/mssql-tools/bin/sqlcmd -S sqlserver -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1" && break
+          echo "esperando a sqlserver... ($$i)"; sleep 2
+        done
+        echo "aplicando init.sql...";
+        /opt/mssql-tools/bin/sqlcmd -S sqlserver -U sa -P "$$MSSQL_SA_PASSWORD" -i /init/init.sql
+        echo "sqlserver listo."
+      '
+    restart: "no"
+
+  # ----------------------------------------------------------------------------
+  # FUENTE 4 — MongoDB (reseñas / eventos como documentos)
+  # ----------------------------------------------------------------------------
+  mongo:
+    image: mongo:7
+    container_name: mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - ./seeds/mongo:/docker-entrypoint-initdb.d:ro
+      - mongodata:/data/db
+
+  # ----------------------------------------------------------------------------
+  # DATA LAKE — SeaweedFS (object storage S3) + Iceberg REST catalog
+  # ----------------------------------------------------------------------------
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    container_name: seaweedfs
+    # 'server' arranca master+volume+filer; '-s3' añade el gateway S3 en :8333
+    command: >
+      server -dir=/data -s3
+      -s3.config=/etc/seaweedfs/s3.json
+      -master.volumeSizeLimitMB=1024
+    ports:
+      - "8333:8333"   # API S3
+      - "8888:8888"   # Filer UI/API
+      - "9333:9333"   # Master UI
+    volumes:
+      - seaweeddata:/data
+      - ./seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+
+  # Crea el bucket 'warehouse' en SeaweedFS. Usa 'mc' (cliente S3 genérico de
+  # MinIO); sirve contra cualquier endpoint S3-compatible, incluido SeaweedFS.
+  seaweedfs-init:
+    image: minio/mc:latest
+    container_name: seaweedfs-init
+    depends_on:
+      - seaweedfs
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      ICEBERG_WAREHOUSE: ${ICEBERG_WAREHOUSE}
+    entrypoint: >
+      /bin/sh -c '
+        until mc alias set s3 http://seaweedfs:8333 "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" && mc ls s3 >/dev/null 2>&1; do
+          echo "esperando a seaweedfs..."; sleep 2
+        done
+        mc mb --ignore-existing s3/$$ICEBERG_WAREHOUSE
+        echo "bucket listo."
+      '
+    restart: "no"
+
+  iceberg-rest:
+    image: apache/iceberg-rest-fixture:latest
+    container_name: iceberg-rest
+    depends_on:
+      - seaweedfs
+    ports:
+      - "8181:8181"
+    environment:
+      CATALOG_WAREHOUSE: s3://${ICEBERG_WAREHOUSE}/
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://seaweedfs:8333
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      AWS_REGION: us-east-1
+
+  # ----------------------------------------------------------------------------
+  # BI — Apache Superset (dashboards sobre Trino)
+  # ----------------------------------------------------------------------------
+  superset:
+    build: ./superset
+    container_name: superset
+    depends_on:
+      - trino
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
+      SUPERSET_ADMIN_USER: ${SUPERSET_ADMIN_USER}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
+    ports:
+      - "8088:8088"
+    volumes:
+      - superset_home:/app/superset_home
+
+volumes:
+  pgdata:
+  mysqldata:
+  mssqldata:
+  mongodata:
+  seaweeddata:
+  duckdbdata:
+  superset_home:

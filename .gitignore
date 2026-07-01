@@ -1,0 +1,13 @@
+# Secrets locales
+.env
+
+# dbt (uv)
+dbt/.venv/
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+uv.lock
+
+# Editor / SO
+.DS_Store
+*.swp

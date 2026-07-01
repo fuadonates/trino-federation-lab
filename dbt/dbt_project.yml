@@ -1,0 +1,12 @@
+name: trino_federation_lab
+version: '1.0.0'
+profile: trino_lab
+
+model-paths: ["models"]
+
+models:
+  trino_federation_lab:
+    staging:
+      +materialized: ephemeral   # se inlinean como CTEs; no crean objetos
+    marts:
+      +materialized: table       # se escriben como tablas Iceberg en el lake

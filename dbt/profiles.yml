@@ -1,0 +1,14 @@
+# Perfil dbt-trino. Se usa con:  DBT_PROFILES_DIR=. uv run dbt run
+trino_lab:
+  target: dev
+  outputs:
+    dev:
+      type: trino
+      method: none          # el lab corre Trino sin autenticación
+      host: localhost
+      port: 8080
+      user: dbt
+      http_scheme: http
+      database: iceberg      # catálogo destino (data lake)
+      schema: analytics      # esquema destino
+      threads: 4

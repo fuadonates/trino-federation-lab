@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Gatekeeper: bloquea introducir menciones de asistentes de IA (nombres de
+# proveedor/modelo) en el CONTENIDO del repo. Revisa solo las líneas AÑADIDAS.
+# Este directorio .githooks/ se excluye a propósito (contiene el patrón).
+set -euo pipefail
+
+pattern='claude|anthropic'
+
+files=$(git diff --cached --name-only --diff-filter=ACM | grep -v '^\.githooks/' || true)
+[ -z "$files" ] && exit 0
+
+# shellcheck disable=SC2086
+if git diff --cached -- $files | grep -inE "^\+.*(${pattern})"; then
+  echo "" >&2
+  echo "  Gatekeeper: se detectó una mención prohibida en el contenido staged." >&2
+  echo "  Edita las líneas de arriba antes de commitear." >&2
+  exit 1
+fi
+exit 0
