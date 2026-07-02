@@ -5,18 +5,14 @@ SQL federado** sobre 4 motores distintos, escribiendo tanto en un **data lake
 Iceberg** (sobre SeaweedFS) como en un **data warehouse DuckDB**, con **BI en
 Superset** — todo open source y en Docker.
 
-```
-                         ┌──────────────────────────┐
-   PostgreSQL (clientes) │                          │◄── Trino CLI / DBeaver
-   MySQL      (pedidos)  │          TRINO           │◄── Superset  (BI)
-   SQL Server (catálogo) │   (motor de federación)  │◄── dbt-trino (transforma)
-   MongoDB    (reseñas)  │                          │
-                         └──────┬────────────┬──────┘
-                     CTAS / dbt │            │ CTAS / INSERT
-                                ▼            ▼
-             Iceberg REST + SeaweedFS      DuckDB (archivo .duckdb)
-                 ← DATA LAKE →             ← DATA WAREHOUSE →
-```
+![Arquitectura de Trino Federation Lab](docs/arquitectura.png)
+
+## Documentación
+
+- 🖼️ [Diagrama de arquitectura (PNG)](docs/arquitectura.png)
+- 📄 [Documentación técnica (PDF)](docs/documentacion-tecnica.pdf)
+- 📄 [Resumen ejecutivo (PDF)](docs/resumen-ejecutivo.pdf)
+- 📊 [Presentación del proyecto (PPTX)](docs/trino-federation-lab.pptx)
 
 ## Stack
 
