@@ -52,6 +52,24 @@ services:
     restart: "no"
 
   # ----------------------------------------------------------------------------
+  # MOTOR "HERMANO" — PrestoDB (mismo linaje que Trino, sobre las mismas fuentes)
+  # Sin DuckDB ni Iceberg (esos connectors son específicos de Trino aquí).
+  # ----------------------------------------------------------------------------
+  presto:
+    image: prestodb/presto:latest
+    container_name: presto
+    ports:
+      - "8090:8080"   # host 8090 para no chocar con Trino (8080)
+    volumes:
+      - ./presto/etc:/opt/presto-server/etc:ro
+      - prestodata:/data/presto
+    depends_on:
+      - postgres
+      - mysql
+      - sqlserver
+      - mongo
+
+  # ----------------------------------------------------------------------------
   # FUENTE 1 — PostgreSQL (clientes)
   # ----------------------------------------------------------------------------
   postgres:
@@ -223,4 +241,5 @@ volumes:
   mongodata:
   seaweeddata:
   duckdbdata:
+  prestodata:
   superset_home:
