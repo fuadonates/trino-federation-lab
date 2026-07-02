@@ -75,10 +75,10 @@ SHOW CATALOGS;                            -- deberías ver los 7 catálogos
 Luego copia/pega desde los scripts (o pásalos enteros):
 
 ```bash
-docker compose exec -T trino trino -f - < sql/01_explorar_catalogos.sql
-docker compose exec -T trino trino -f - < sql/02_join_federado.sql     # ← el JOIN sobre 4 RDBMS
-docker compose exec -T trino trino -f - < sql/03_iceberg_lakehouse.sql # ← escribe en el data lake
-docker compose exec -T trino trino -f - < sql/04_duckdb_warehouse.sql  # ← escribe en el warehouse
+docker compose exec -T trino trino < sql/01_explorar_catalogos.sql
+docker compose exec -T trino trino < sql/02_join_federado.sql     # ← el JOIN sobre 4 RDBMS
+docker compose exec -T trino trino < sql/03_iceberg_lakehouse.sql # ← escribe en el data lake
+docker compose exec -T trino trino < sql/04_duckdb_warehouse.sql  # ← escribe en el warehouse
 ```
 
 - **`sql/02_join_federado.sql`** es el momento clave: un `JOIN` entre PostgreSQL,

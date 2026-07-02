@@ -13,8 +13,13 @@ superset fab create-admin \
 
 superset init
 
+# 1 worker + hilos: la metadata de Superset es SQLite y no tolera escrituras
+# concurrentes de varios workers (causa el error "Unable to migrate query editor
+# state to backend"). Con gthread hay concurrencia sin múltiples procesos.
 exec gunicorn \
   --bind 0.0.0.0:8088 \
-  --workers 3 \
+  --workers 1 \
+  --worker-class gthread \
+  --threads 8 \
   --timeout 120 \
   "superset.app:create_app()"
