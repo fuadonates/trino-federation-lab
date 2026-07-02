@@ -1,18 +1,23 @@
-# Trino Federation Lab
+# Trino Federation Lab — rama `feat/presto` (Trino **+ Presto**)
 
-Mini-proyecto para practicar **Trino** (el sucesor de Presto) ejecutando **un solo
-SQL federado** sobre 4 motores distintos, escribiendo tanto en un **data lake
-Iceberg** (sobre SeaweedFS) como en un **data warehouse DuckDB**, con **BI en
+> **Esta rama** agrega **PrestoDB** como segundo motor, junto a Trino, sobre las
+> **mismas fuentes**. Así corres el mismo SQL federado en los dos motores y los
+> comparas. La guía específica de Presto está en **[presto/README.md](presto/README.md)**.
+> (En `main` el lab es solo Trino.)
+
+Mini-proyecto para practicar **Trino** y **Presto** ejecutando **un solo SQL
+federado** sobre 4 motores distintos. Con Trino además se escribe en un **data
+lake Iceberg** (sobre SeaweedFS) y en un **data warehouse DuckDB**, y hay **BI en
 Superset** — todo open source y en Docker.
 
 ```
                          ┌──────────────────────────┐
-   PostgreSQL (clientes) │                          │◄── Trino CLI / DBeaver
-   MySQL      (pedidos)  │          TRINO           │◄── Superset  (BI)
-   SQL Server (catálogo) │   (motor de federación)  │◄── dbt-trino (transforma)
-   MongoDB    (reseñas)  │                          │
+   PostgreSQL (clientes) │        TRINO  :8080      │◄── Superset / dbt / CLI
+   MySQL      (pedidos)  │   ───────────────────    │
+   SQL Server (catálogo) │        PRESTO :8090      │◄── presto-cli
+   MongoDB    (reseñas)  │  (dos motores, un lab)   │
                          └──────┬────────────┬──────┘
-                     CTAS / dbt │            │ CTAS / INSERT
+                     CTAS / dbt │            │ CTAS / INSERT   (solo Trino)
                                 ▼            ▼
              Iceberg REST + SeaweedFS      DuckDB (archivo .duckdb)
                  ← DATA LAKE →             ← DATA WAREHOUSE →
@@ -23,6 +28,7 @@ Superset** — todo open source y en Docker.
 | Pieza | Servicio | Rol | Puerto |
 |---|---|---|---|
 | **Trino** | `trino` | Motor de consultas federadas | 8080 |
+| **Presto** | `presto` | Motor hermano (mismas fuentes) — ver [presto/](presto/README.md) | 8090 |
 | PostgreSQL | `postgres` | Fuente: clientes | 5432 |
 | MySQL | `mysql` | Fuente: pedidos + detalle | 3307 → 3306 |
 | SQL Server | `sqlserver` | Fuente: productos + inventario | 1433 |
@@ -37,6 +43,21 @@ Superset** — todo open source y en Docker.
 > object storage (SeaweedFS) → *data lake*. El catálogo `duckdb` escribe en un
 > motor columnar embebido en un solo archivo → *data warehouse*. Trino escribe en
 > ambos con el mismo SQL; solo cambia el catálogo destino.
+
+## Trino + Presto (lo propio de esta rama)
+
+Presto y Trino vienen del mismo Presto original de Facebook (se bifurcaron en
+2019). Aquí ambos federan **las mismas 4 fuentes**, así corres el mismo SQL en
+los dos y compruebas que son casi idénticos:
+
+```bash
+docker compose exec -T trino  trino     --execute "$(cat sql/02_join_federado.sql)"
+docker compose exec -T presto presto-cli --execute "$(cat sql/02_join_federado.sql)"
+```
+
+Mismo resultado, misma sintaxis. Presto **no** trae los catálogos `duckdb` ni
+`iceberg` (son específicos de Trino en este lab). Detalles, diferencias de
+configuración y ejemplos: **[presto/README.md](presto/README.md)**.
 
 ## Requisitos
 
