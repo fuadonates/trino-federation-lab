@@ -10,18 +10,16 @@ federado** sobre 4 motores distintos. Con Trino además se escribe en un **data
 lake Iceberg** (sobre SeaweedFS) y en un **data warehouse DuckDB**, y hay **BI en
 Superset** — todo open source y en Docker.
 
-```
-                         ┌──────────────────────────┐
-   PostgreSQL (clientes) │        TRINO  :8080      │◄── Superset / dbt / CLI
-   MySQL      (pedidos)  │   ───────────────────    │
-   SQL Server (catálogo) │        PRESTO :8090      │◄── presto-cli
-   MongoDB    (reseñas)  │  (dos motores, un lab)   │
-                         └──────┬────────────┬──────┘
-                     CTAS / dbt │            │ CTAS / INSERT   (solo Trino)
-                                ▼            ▼
-             Iceberg REST + SeaweedFS      DuckDB (archivo .duckdb)
-                 ← DATA LAKE →             ← DATA WAREHOUSE →
-```
+![Arquitectura de Trino Federation Lab (Trino + Presto)](docs/arquitectura.png)
+
+## Documentación
+
+Artefactos de esta rama (incluyen Presto):
+
+- 🖼️ [Diagrama de arquitectura (PNG)](docs/arquitectura.png)
+- 📄 [Documentación técnica (PDF)](docs/documentacion-tecnica.pdf)
+- 📄 [Resumen ejecutivo (PDF)](docs/resumen-ejecutivo.pdf)
+- 📊 [Presentación del proyecto (PPTX)](docs/trino-federation-lab.pptx)
 
 ## Stack
 
